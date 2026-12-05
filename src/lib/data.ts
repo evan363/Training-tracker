@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { db, schema } from "@/db";
+import { estimateTdee, sumMacros } from "./nutrition";
 import { reviewLift, exitRuleHit, blockWindows, type BlockWindow, type LiftReview, type ReviewSet } from "./program";
 import {
   type CalendarDay,
@@ -434,4 +435,61 @@ export async function getTrends() {
     tapes: [...m.tapes].reverse(),
     lifts,
   };
+}
+
+// ---------- nutrition ----------
+
+
+export const DEFAULT_PROTEIN_TARGET = 190; // plan: 190-200 g
+
+export async function getTargets() {
+  await connection();
+  const rows = await db.select().from(schema.settings);
+  const get = (k: string) => {
+    const v = rows.find((r) => r.key === k)?.value;
+    return typeof v === "number" ? v : null;
+  };
+  return { kcal: get("kcal_target"), protein: get("protein_target") ?? DEFAULT_PROTEIN_TARGET };
+}
+
+export async function getFoodDay(date: string) {
+  await connection();
+  const [entries, [day], targets] = await Promise.all([
+    db.select().from(schema.foodLog).where(eq(schema.foodLog.date, date)).orderBy(asc(schema.foodLog.loggedAt)),
+    db.select().from(schema.nutritionDays).where(eq(schema.nutritionDays.date, date)),
+    getTargets(),
+  ]);
+  return { entries, totals: sumMacros(entries), complete: day?.complete ?? false, targets };
+}
+
+export async function getFoodPickers() {
+  await connection();
+  const saved = await db.select().from(schema.savedMeals).orderBy(desc(schema.savedMeals.lastUsedAt), asc(schema.savedMeals.name));
+  // Recents: latest snapshot of each distinct food (name + quantity), last 60 days
+  const recents = await db.execute<{ name: string; quantity: string; kcal: number; protein: number; carbs: number; fat: number }>(sql`
+    select distinct on (lower(name), quantity) name, quantity, kcal, protein, carbs, fat, logged_at
+    from food_log
+    where logged_at > now() - interval '60 days'
+    order by lower(name), quantity, logged_at desc
+  `);
+  const recent = [...recents.rows]
+    .sort((a, b) => String((b as Record<string, unknown>).logged_at).localeCompare(String((a as Record<string, unknown>).logged_at)))
+    .slice(0, 20)
+    .map((r) => ({ name: r.name, quantity: r.quantity, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat }));
+  return { saved, recent };
+}
+
+export async function getTdee(asOf: string) {
+  await connection();
+  const from = addDays(asOf, -40);
+  const [intake, weights] = await Promise.all([
+    db.execute<{ date: string; kcal: number }>(sql`
+      select f.date::text as date, sum(f.kcal)::float as kcal
+      from food_log f join nutrition_days d on d.date = f.date and d.complete
+      where f.date between ${from} and ${asOf}
+      group by f.date
+    `),
+    db.select().from(bodyWeight).where(gte(bodyWeight.date, from)),
+  ]);
+  return estimateTdee({ asOf, intake: intake.rows, weights: weights.map((w) => ({ date: w.date, lb: w.lb })) });
 }

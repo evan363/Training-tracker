@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getToday, today, type AccessoryPlan, type MainLiftPlan, type TodayData } from "@/lib/data";
+import { getFoodDay, getToday, today, type AccessoryPlan, type MainLiftPlan, type TodayData } from "@/lib/data";
 import {
   PROGRAM_START,
   QUARTERS,
@@ -17,6 +17,7 @@ import { JointFlags, RpeAndNotes } from "@/components/WorkoutMeta";
 import { CrossFitForm } from "@/components/CrossFitCard";
 import { EveningToggle, WeightInput } from "@/components/QuickLog";
 import { SetTmFromTest } from "@/components/SetTmFromTest";
+import { MacroBars } from "@/components/MacroBars";
 
 export default function Page(props: PageProps<"/">) {
   return (
@@ -32,13 +33,20 @@ async function TodayView({ searchParams }: { searchParams: PageProps<"/">["searc
   const sp = await searchParams;
   const now = await today();
   const date = typeof sp.d === "string" && ISO.test(sp.d) ? sp.d : now;
-  const data = await getToday(date);
+  const [data, food] = await Promise.all([getToday(date), getFoodDay(date)]);
 
   return (
     <div className="space-y-4">
       <Header data={data} isToday={date === now} />
       {!data.day && <OffPlan date={date} />}
       <QuickLogCard data={data} />
+      <Link href={date === now ? "/food" : `/food?d=${date}`} className="card block">
+        <div className="flex items-baseline justify-between mb-2">
+          <div className="label">Food</div>
+          <span className="text-xs text-accent">Log food ›</span>
+        </div>
+        <MacroBars kcal={food.totals.kcal} protein={food.totals.protein} targets={food.targets} />
+      </Link>
       {data.day && <MeasurementsDue data={data} />}
       {data.day && <SessionBody data={data} />}
       {data.day && <DailyCard data={data} />}

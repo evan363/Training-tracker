@@ -10,6 +10,7 @@ export default function Page() {
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">More</h1>
       <nav className="card grid gap-2">
+        <Link href="/scans" className="btn justify-start">Scans and measurements</Link>
         <Link href="/review" className="btn justify-start">Block review</Link>
         <Link href="/export" className="btn justify-start">Export CSV</Link>
       </nav>

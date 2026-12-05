@@ -1,5 +1,8 @@
 export const EXPORT_TABLES = [
   "body_weight",
+  "food_log",
+  "saved_meals",
+  "nutrition_days",
   "evening_log",
   "workouts",
   "sets",

@@ -201,3 +201,54 @@ export const blockReviews = pgTable(
   },
   (t) => [unique().on(t.quarter, t.blockLabel)],
 );
+
+// ---------- nutrition ----------
+
+/** One food as logged or saved. Values are snapshots: editing a saved meal never changes past logs. */
+export interface FoodItem {
+  name: string;
+  quantity: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+export const savedMeals = pgTable("saved_meals", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  items: jsonb("items").$type<FoodItem[]>().notNull(),
+  kcal: doublePrecision("kcal").notNull(),
+  protein: doublePrecision("protein").notNull(),
+  carbs: doublePrecision("carbs").notNull(),
+  fat: doublePrecision("fat").notNull(),
+  useCount: integer("use_count").notNull().default(0),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const foodLog = pgTable("food_log", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  loggedAt: timestamp("logged_at", { withTimezone: true }).notNull().defaultNow(),
+  name: text("name").notNull(),
+  quantity: text("quantity").notNull().default(""),
+  kcal: doublePrecision("kcal").notNull(),
+  protein: doublePrecision("protein").notNull(),
+  carbs: doublePrecision("carbs").notNull(),
+  fat: doublePrecision("fat").notNull(),
+  source: text("source").notNull(), // ai, saved, recent, manual
+  rawText: text("raw_text"), // what was typed, for AI-parsed entries
+  savedMealId: integer("saved_meal_id"),
+});
+
+/** Marks a day's food log as complete. Only complete days feed the TDEE estimate. */
+export const nutritionDays = pgTable("nutrition_days", {
+  date: date("date").primaryKey(),
+  complete: boolean("complete").notNull().default(false),
+});
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+});

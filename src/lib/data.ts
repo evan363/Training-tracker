@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { db, schema } from "@/db";
+import { reviewLift, exitRuleHit, blockWindows, type BlockWindow, type LiftReview, type ReviewSet } from "./program";
 import {
   type CalendarDay,
   type Joint,
@@ -299,3 +300,138 @@ export async function getEveningLogs(days = 28) {
 }
 
 export { e1rm };
+
+// ---------- measurements ----------
+
+export async function getMeasurements() {
+  await connection();
+  const [inbody, folds, tapes] = await Promise.all([
+    db.select().from(schema.inbodyScans).orderBy(desc(schema.inbodyScans.date)),
+    db.select().from(schema.skinfolds).orderBy(desc(schema.skinfolds.date)),
+    db.select().from(schema.tape).orderBy(desc(schema.tape.date)),
+  ]);
+  return { inbody, folds, tapes };
+}
+
+// ---------- block review ----------
+
+export interface BlockReviewLift {
+  lift: Lift;
+  tm: number;
+  review: LiftReview;
+  e1rmHistory: { label: string; e1rm: number | null }[];
+  exitRule: boolean;
+}
+
+export async function getBlockReview(w: BlockWindow) {
+  await connection();
+  const allLifts = await getLifts();
+  const tms = await getTrainingMaxes(w.start);
+  const windows = blockWindows().filter((x) => x.start <= w.start);
+
+  const rows = await db
+    .select({
+      date: workouts.date,
+      liftId: sets.liftId,
+      setNumber: sets.setNumber,
+      kind: sets.kind,
+      prescribedReps: sets.prescribedReps,
+      actualWeight: sets.actualWeight,
+      actualReps: sets.actualReps,
+      repOut: sets.repOut,
+      slow: sets.slow,
+    })
+    .from(sets)
+    .innerJoin(workouts, eq(workouts.id, sets.workoutId))
+    .where(and(inArray(sets.kind, ["main", "test"]), lte(workouts.date, w.end)));
+
+  const toReviewSet = (r: (typeof rows)[number]): ReviewSet => ({
+    kind: r.kind,
+    prescribedReps: r.prescribedReps,
+    actualWeight: r.actualWeight,
+    actualReps: r.actualReps,
+    repOut: r.repOut,
+    slow: r.slow,
+    isDeloadTop: r.kind === "main" && r.setNumber === 4 && calendarDay(r.date)?.block === "deload",
+  });
+
+  const lifts: BlockReviewLift[] = [];
+  for (const lift of allLifts.filter((l) => l.category === "main")) {
+    const tm = tms.get(lift.id)?.tmLb;
+    if (tm == null) continue;
+    const inWindow = (x: BlockWindow) =>
+      rows.filter((r) => r.liftId === lift.id && r.date >= x.start && r.date <= x.end).map(toReviewSet);
+    const review = reviewLift({ tm, pattern: (lift.pattern ?? "lower") as Pattern, sets: inWindow(w) });
+    const e1rmHistory = windows.map((x) => ({
+      label: `Q${x.quarter} ${x.label}`,
+      e1rm: x === w ? review.e1rm : reviewLift({ tm, pattern: "lower", sets: inWindow(x) }).e1rm,
+    }));
+    lifts.push({ lift, tm, review, e1rmHistory, exitRule: exitRuleHit(e1rmHistory.map((h) => h.e1rm)) });
+  }
+
+  const [saved] = await db
+    .select()
+    .from(schema.blockReviews)
+    .where(and(eq(schema.blockReviews.quarter, w.quarter), eq(schema.blockReviews.blockLabel, w.label)));
+
+  return { lifts, saved: saved ?? null };
+}
+
+// ---------- trends ----------
+
+export async function getTrends() {
+  await connection();
+  const [bw, m, tmHist, lifted] = await Promise.all([
+    db.select().from(bodyWeight).orderBy(asc(bodyWeight.date)),
+    getMeasurements(),
+    db.select().from(trainingMaxes).orderBy(asc(trainingMaxes.effectiveDate), asc(trainingMaxes.id)),
+    db
+      .select({
+        date: workouts.date,
+        liftId: sets.liftId,
+        setNumber: sets.setNumber,
+        kind: sets.kind,
+        w: sets.actualWeight,
+        r: sets.actualReps,
+        repOut: sets.repOut,
+      })
+      .from(sets)
+      .innerJoin(workouts, eq(workouts.id, sets.workoutId))
+      .where(inArray(sets.kind, ["main", "test"])),
+  ]);
+  const liftRows = await getLifts();
+
+  // e1RM per lift per date, from rep-out sets, test sets and deload 100% singles
+  const e1 = new Map<number, Map<string, number>>();
+  for (const s of lifted) {
+    if (!s.w || !s.r) continue;
+    const deloadTop = s.kind === "main" && s.setNumber === 4 && calendarDay(s.date)?.block === "deload";
+    if (!(s.repOut || deloadTop || s.kind === "test")) continue;
+    const v = Math.round(e1rm(s.w, s.r));
+    const byDate = e1.get(s.liftId) ?? new Map<string, number>();
+    byDate.set(s.date, Math.max(byDate.get(s.date) ?? 0, v));
+    e1.set(s.liftId, byDate);
+  }
+
+  const lifts = liftRows
+    .filter((l) => l.category === "main")
+    .map((l) => {
+      // keep the last TM entry per effective date
+      const tmByDate = new Map<string, number>();
+      for (const t of tmHist.filter((t) => t.liftId === l.id)) tmByDate.set(t.effectiveDate, t.tmLb);
+      return {
+        lift: l,
+        tm: [...tmByDate].map(([x, y]) => ({ x, y })),
+        e1rm: [...(e1.get(l.id) ?? new Map())].sort(([a], [b]) => a.localeCompare(b)).map(([x, y]) => ({ x, y })),
+      };
+    })
+    .filter((x) => x.tm.length || x.e1rm.length);
+
+  return {
+    bodyWeight: bw.map((r) => ({ date: r.date, lb: r.lb })),
+    inbody: [...m.inbody].reverse(),
+    folds: [...m.folds].reverse(),
+    tapes: [...m.tapes].reverse(),
+    lifts,
+  };
+}

@@ -125,3 +125,33 @@ describe("prescriptions", () => {
     expect(sets.filter((s) => s.kind === "main").map((s) => s.weight)).toEqual([195, 225, 255]);
   });
 });
+
+import { blockWindows, exitRuleHit, reviewLift } from "./program";
+
+describe("block review", () => {
+  it("has 12 windows with the right dates", () => {
+    const w = blockWindows();
+    expect(w).toHaveLength(12);
+    expect(w[0]).toMatchObject({ quarter: 1, label: "Leader 1", start: "2027-01-11", end: "2027-02-07", nextStart: "2027-02-08" });
+    expect(w[2]).toMatchObject({ label: "Anchor", start: "2027-03-08", nextStart: "2027-04-05" });
+  });
+  const crisp = { kind: "main" as const, prescribedReps: 5, actualWeight: 255, actualReps: 5, repOut: false, slow: false };
+  it("bumps +10 lower, +5 upper when crisp", () => {
+    expect(reviewLift({ tm: 300, pattern: "lower", sets: [crisp] }).suggested).toBe(310);
+    expect(reviewLift({ tm: 200, pattern: "upper", sets: [crisp] }).suggested).toBe(205);
+  });
+  it("holds on a missed set or slow single", () => {
+    expect(reviewLift({ tm: 300, pattern: "lower", sets: [crisp, { ...crisp, actualReps: 4 }] }).verdict).toBe("hold");
+    const r = reviewLift({ tm: 300, pattern: "lower", sets: [crisp, { ...crisp, prescribedReps: 1, actualReps: 1, actualWeight: 300, slow: true, isDeloadTop: true }] });
+    expect(r.verdict).toBe("hold");
+    expect(r.e1rm).toBe(300);
+  });
+  it("no data", () => {
+    expect(reviewLift({ tm: 300, pattern: "lower", sets: [] }).verdict).toBe("no-data");
+  });
+  it("exit rule needs two non-gains in a row", () => {
+    expect(exitRuleHit([400, 400, 395])).toBe(true);
+    expect(exitRuleHit([400, 405, 400])).toBe(false);
+    expect(exitRuleHit([null, 400, 400])).toBe(false);
+  });
+});

@@ -357,3 +357,74 @@ export function sevenDayAverage(entries: { date: string; lb: number }[]): { date
     return { ...e, avg: Math.round(avg * 10) / 10 };
   });
 }
+
+// ---------- block review ----------
+
+export interface BlockWindow {
+  quarter: number;
+  label: "Leader 1" | "Leader 2" | "Anchor";
+  start: string; // Monday of the block's first week
+  end: string; // Sunday of the deload week that follows it
+  nextStart: string; // Monday after, when a new TM takes effect
+}
+
+/** Each training block plus the deload that tests it: Leader 1 = wk 2-5, Leader 2 = wk 6-9, Anchor = wk 10-13. */
+export function blockWindows(): BlockWindow[] {
+  const out: BlockWindow[] = [];
+  for (let q = 1; q <= 4; q++) {
+    for (const [label, wk] of [["Leader 1", 2], ["Leader 2", 6], ["Anchor", 10]] as const) {
+      const start = mondayOf(q, wk);
+      out.push({ quarter: q, label, start, end: addDays(start, 27), nextStart: addDays(start, 28) });
+    }
+  }
+  return out;
+}
+
+export interface ReviewSet {
+  kind: "test" | "main" | "fsl" | "assist";
+  prescribedReps: number | null;
+  actualWeight: number | null;
+  actualReps: number | null;
+  repOut: boolean;
+  slow: boolean;
+  isDeloadTop?: boolean; // the 100% single in the deload week
+}
+
+export interface LiftReview {
+  verdict: "bump" | "hold" | "no-data";
+  suggested: number;
+  reasons: string[];
+  e1rm: number | null;
+}
+
+export function reviewLift(opts: { tm: number; pattern: Pattern; sets: ReviewSet[] }): LiftReview {
+  const { tm, pattern, sets } = opts;
+  const main = sets.filter((s) => s.kind === "main");
+  const reasons: string[] = [];
+
+  // e1RM for the block: rep-out sets and the deload single, per the plan
+  const sources = sets.filter((s) => (s.repOut || s.isDeloadTop) && s.actualWeight && s.actualReps);
+  const est = sources.length ? Math.max(...sources.map((s) => e1rm(s.actualWeight!, s.actualReps!))) : null;
+
+  if (!main.length) {
+    return { verdict: "no-data", suggested: tm, reasons: ["No main sets logged this block"], e1rm: est };
+  }
+  const missed = main.filter((s) => s.prescribedReps != null && (s.actualReps ?? 0) < s.prescribedReps);
+  if (missed.length) reasons.push(`Missed reps on ${missed.length} main set${missed.length > 1 ? "s" : ""}`);
+  const slowTop = sets.some((s) => s.isDeloadTop && s.slow);
+  if (slowTop) reasons.push("Deload 100% single moved slow");
+  const slowOther = main.some((s) => s.slow && !s.isDeloadTop);
+  if (slowOther) reasons.push("A main set was marked slow");
+
+  if (reasons.length) return { verdict: "hold", suggested: tm, reasons, e1rm: est };
+  const bump = pattern === "lower" ? 10 : 5;
+  return { verdict: "bump", suggested: tm + bump, reasons: [`Every main set crisp: +${bump} lb`], e1rm: est };
+}
+
+/** Exit rule: two blocks in a row with no gain in e1RM. Input oldest to newest. */
+export function exitRuleHit(e1rms: (number | null)[]): boolean {
+  const known = e1rms.filter((x): x is number => x != null);
+  if (known.length < 3) return false;
+  const [a, b, c] = known.slice(-3);
+  return b <= a && c <= b;
+}

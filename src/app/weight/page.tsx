@@ -3,6 +3,7 @@ import { getBodyWeights, today } from "@/lib/data";
 import { formatDateShort, sevenDayAverage } from "@/lib/program";
 import { WeightInput } from "@/components/QuickLog";
 import { LineChart } from "@/components/LineChart";
+import { SERIES_1, SERIES_RAW } from "@/lib/colors";
 
 export default function Page() {
   return (
@@ -55,8 +56,8 @@ async function WeightView() {
         <LineChart
           unit=""
           series={[
-            { label: "Daily", color: "var(--muted)", dots: true, points: withAvg.slice(-90).map((r) => ({ x: r.date, y: r.lb })) },
-            { label: "7-day average", color: "var(--accent)", points: withAvg.slice(-90).map((r) => ({ x: r.date, y: r.avg })) },
+            { label: "Daily", color: SERIES_RAW, dots: true, points: withAvg.slice(-90).map((r) => ({ x: r.date, y: r.lb })) },
+            { label: "7-day average", color: SERIES_1, points: withAvg.slice(-90).map((r) => ({ x: r.date, y: r.avg })) },
           ]}
         />
       </section>

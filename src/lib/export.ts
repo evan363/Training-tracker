@@ -1,0 +1,15 @@
+export const EXPORT_TABLES = [
+  "body_weight",
+  "evening_log",
+  "workouts",
+  "sets",
+  "training_maxes",
+  "inbody_scans",
+  "skinfolds",
+  "tape",
+  "block_reviews",
+  "lifts",
+  "calendar",
+  "percentages",
+  "session_items",
+] as const;

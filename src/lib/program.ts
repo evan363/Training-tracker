@@ -7,7 +7,8 @@ export type BlockType = "test" | "leader" | "anchor" | "deload";
 export type SessionType = "home_a" | "home_b" | "home_c" | "crossfit" | "off";
 export type EveningType = "walk" | "walk_run";
 export type Joint = "knee" | "si" | "back" | "shoulder";
-export const JOINTS: Joint[] = ["knee", "si", "back", "shoulder"];
+export const JOINTS: Joint[] = ["back", "si", "knee", "shoulder"];
+export const OPTIONAL_JOINTS: Joint[] = ["knee", "shoulder"];
 export const JOINT_LABEL: Record<Joint, string> = {
   knee: "Knee",
   si: "SI",
@@ -135,7 +136,7 @@ export function calendarDay(date: string): CalendarDay | null {
     session: WEEKDAY_SESSIONS[dow],
     evening: dow === 1 || dow === 3 ? "walk_run" : "walk",
     inbodyDue: isMonday && [1, 5, 9, 13].includes(week),
-    calipersDue: isMonday && week % 2 === 1,
+    calipersDue: isMonday && (weekIdx + 1) % 2 === 1, // every 2 weeks across the year
   };
 }
 

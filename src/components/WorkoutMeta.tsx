@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { updateWorkout, type WorkoutPatch } from "@/app/actions";
-import { JOINTS, JOINT_LABEL, type Joint } from "@/lib/program";
+import { JOINTS, JOINT_LABEL, OPTIONAL_JOINTS, type Joint } from "@/lib/program";
 
 type Session = Parameters<typeof updateWorkout>[1];
 
@@ -44,7 +44,11 @@ export function JointFlags(props: { date: string; session: Session; initial: Joi
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {JOINTS.map((j) => (
-          <button key={j} onClick={() => toggle(j)} className={`chip ${flags.includes(j) ? "chip-on !border-warn !text-warn !bg-warn/15" : ""}`}>
+          <button
+            key={j}
+            onClick={() => toggle(j)}
+            className={`chip ${flags.includes(j) ? "chip-on !border-warn !text-warn !bg-warn/15" : OPTIONAL_JOINTS.includes(j) ? "border-dashed text-muted" : ""}`}
+          >
             {JOINT_LABEL[j]}
           </button>
         ))}

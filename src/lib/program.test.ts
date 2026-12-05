@@ -42,6 +42,13 @@ describe("calendar", () => {
     expect(week.map((d) => d.session)).toEqual(["home_a", "crossfit", "home_b", "crossfit", "home_c", "crossfit", "off"]);
     expect(week.map((d) => d.evening)).toEqual(["walk", "walk_run", "walk", "walk_run", "walk", "walk", "walk"]);
   });
+  it("calipers every 2 weeks across the whole year, InBody on weeks 1/5/9/13", () => {
+    const mondays = fullCalendar().filter((d) => d.session === "home_a");
+    const cal = mondays.filter((d) => d.calipersDue).map((d) => d.weekOfYear);
+    expect(cal).toHaveLength(26);
+    expect(cal.every((w, i) => i === 0 || w - cal[i - 1] === 2)).toBe(true);
+    expect(mondays.filter((d) => d.inbodyDue).map((d) => d.week)).toEqual(Array(4).fill([1, 5, 9, 13]).flat());
+  });
   it("has 364 days", () => {
     expect(fullCalendar()).toHaveLength(364);
   });

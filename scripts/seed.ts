@@ -46,7 +46,6 @@ export const LIFTS: LiftSeed[] = [
   { slug: "chest_supported_row", name: "Chest-supported row", category: "assistance" },
   { slug: "rear_delt_fly", name: "Rear-delt fly", category: "assistance" },
   { slug: "farmer_carry", name: "Farmer carry", category: "assistance", unit: "lb x yd" },
-  { slug: "pallof_press", name: "Pallof press", category: "assistance", notes: "Reps per side." },
 ];
 
 type ItemSeed = {
@@ -83,7 +82,6 @@ export const SESSION_ITEMS: Record<"home_a" | "home_b" | "home_c", ItemSeed[]> =
     { slug: "bfr_rope_pushdown", sets: 4, repMin: 15, repMax: 30, bfr: true, group: "BFR, alternating", note: "30-15-15-15" },
     { slug: "bfr_hammer_curl", sets: 4, repMin: 15, repMax: 30, bfr: true, group: "BFR, alternating", note: "30-15-15-15" },
     { slug: "farmer_carry", sets: 4, repMin: 40, repMax: 40, note: "40 yd" },
-    { slug: "pallof_press", sets: 3, repMin: 10, repMax: 10, note: "per side" },
   ],
 };
 
